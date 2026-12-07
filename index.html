@@ -1,0 +1,1232 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TaskFlow - Quadro Kanban & Tarefas Diárias</title>
+  <style>
+    :root {
+      --bg-app: #0f172a;
+      --bg-sidebar: #1e293b;
+      --bg-column: #1e293b;
+      --bg-card: #334155;
+      --bg-card-hover: #3e4e66;
+      --bg-input: #0f172a;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --border: #334155;
+      --radius: 10px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* Header */
+    header {
+      background-color: var(--bg-sidebar);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.2rem;
+      color: #fff;
+    }
+
+    .brand span {
+      background: var(--accent);
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 0.9rem;
+    }
+
+    .nav-tabs {
+      display: flex;
+      gap: 8px;
+    }
+
+    .nav-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+
+    .nav-btn:hover {
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    .nav-btn.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-badge {
+      font-size: 0.8rem;
+      padding: 5px 10px;
+      border-radius: 20px;
+      background: #0f172a;
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+    }
+
+    .status-badge.syncing {
+      color: var(--warning);
+      border-color: var(--warning);
+    }
+
+    .status-badge.ok {
+      color: var(--success);
+      border-color: var(--success);
+    }
+
+    .status-badge.err {
+      color: var(--danger);
+      border-color: var(--danger);
+    }
+
+    button.btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.9rem;
+      transition: 0.2s;
+    }
+
+    button.btn:hover {
+      background: var(--accent-hover);
+    }
+
+    button.btn-secondary {
+      background: #334155;
+      color: #fff;
+    }
+
+    button.btn-secondary:hover {
+      background: #475569;
+    }
+
+    button.btn-danger {
+      background: var(--danger);
+    }
+
+    button.btn-danger:hover {
+      background: #dc2626;
+    }
+
+    /* Main Container */
+    main {
+      flex: 1;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .view-section {
+      display: none;
+      flex: 1;
+      overflow: hidden;
+      padding: 20px;
+    }
+
+    .view-section.active {
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Board / Kanban View */
+    .board-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .board-container {
+      display: flex;
+      gap: 16px;
+      overflow-x: auto;
+      overflow-y: hidden;
+      flex: 1;
+      padding-bottom: 12px;
+      align-items: flex-start;
+    }
+
+    .column {
+      background: var(--bg-column);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      min-width: 310px;
+      max-width: 310px;
+      max-height: 100%;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+    }
+
+    .column.daily-col {
+      border-top: 3px solid var(--success);
+    }
+
+    .column-header {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+
+    .column-title-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card-count {
+      background: #0f172a;
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      padding: 2px 8px;
+      border-radius: 12px;
+    }
+
+    .column-actions button {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 1rem;
+      padding: 2px 6px;
+    }
+
+    .column-actions button:hover {
+      color: #fff;
+    }
+
+    .cards-list {
+      padding: 10px;
+      overflow-y: auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 60px;
+    }
+
+    .cards-list.drag-over {
+      background: rgba(59, 130, 246, 0.12);
+      border-radius: 8px;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border-radius: 8px;
+      padding: 12px;
+      cursor: grab;
+      border-left: 4px solid var(--accent);
+      transition: transform 0.15s, background 0.15s;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .card:hover {
+      background: var(--bg-card-hover);
+    }
+
+    .card.dragging {
+      opacity: 0.5;
+    }
+
+    .card.priority-Alta { border-left-color: var(--danger); }
+    .card.priority-Média { border-left-color: var(--warning); }
+    .card.priority-Baixa { border-left-color: var(--success); }
+
+    .card.done {
+      opacity: 0.6;
+    }
+
+    .card.done .card-title {
+      text-decoration: line-through;
+      color: var(--text-muted);
+    }
+
+    .card-top {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .card-check {
+      width: 18px;
+      height: 18px;
+      margin-top: 2px;
+      cursor: pointer;
+      accent-color: var(--success);
+      flex-shrink: 0;
+    }
+
+    .card-title {
+      font-weight: 600;
+      font-size: 0.95rem;
+      line-height: 1.3;
+      flex: 1;
+      word-break: break-word;
+    }
+
+    .card-desc {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .card-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      font-size: 0.72rem;
+    }
+
+    .tag {
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: #0f172a;
+      color: var(--text-muted);
+    }
+
+    .tag.daily-tag {
+      background: rgba(16, 185, 129, 0.18);
+      color: #34d399;
+      font-weight: 600;
+    }
+
+    .add-card-btn {
+      margin: 10px;
+      padding: 8px;
+      background: transparent;
+      border: 1px dashed var(--border);
+      color: var(--text-muted);
+      border-radius: 8px;
+      cursor: pointer;
+      text-align: left;
+      font-size: 0.88rem;
+      transition: 0.2s;
+    }
+
+    .add-card-btn:hover {
+      background: rgba(255,255,255,0.05);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    /* Notes View */
+    .notes-layout {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      gap: 20px;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    .notes-sidebar {
+      background: var(--bg-column);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .notes-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .note-item {
+      padding: 10px 12px;
+      background: var(--bg-card);
+      border-radius: 8px;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+
+    .note-item.active {
+      border-color: var(--accent);
+      background: var(--bg-card-hover);
+    }
+
+    .note-item-title {
+      font-weight: 600;
+      font-size: 0.9rem;
+      margin-bottom: 4px;
+    }
+
+    .note-item-date {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .note-editor {
+      background: var(--bg-column);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .note-editor input {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 1.1rem;
+      font-weight: 600;
+    }
+
+    .note-editor textarea {
+      flex: 1;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: #fff;
+      padding: 14px;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      resize: none;
+      line-height: 1.5;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      background: var(--bg-sidebar);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      width: 100%;
+      max-width: 500px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .form-group label {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .form-group input,
+    .form-group select,
+    .form-group textarea {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: #fff;
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 0.92rem;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 8px;
+    }
+
+    /* Checklist inside modal */
+    .subtask-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .subtask-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-input);
+      padding: 6px 10px;
+      border-radius: 6px;
+    }
+
+    .subtask-item span {
+      flex: 1;
+      font-size: 0.88rem;
+    }
+
+    .subtask-item.checked span {
+      text-decoration: line-through;
+      color: var(--text-muted);
+    }
+
+    @media (max-width: 768px) {
+      .notes-layout {
+        grid-template-columns: 1fr;
+      }
+      .column {
+        min-width: 280px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <span>TF</span> TaskFlow
+    </div>
+
+    <div class="nav-tabs">
+      <button class="nav-btn active" onclick="switchView('board')">Quadro & Tarefas</button>
+      <button class="nav-btn" onclick="switchView('notes')">Anotações</button>
+    </div>
+
+    <div class="header-actions">
+      <span id="syncStatus" class="status-badge">Aguardando URL</span>
+      <button class="btn btn-secondary" onclick="loadAllData()">Atualizar</button>
+      <button class="btn btn-secondary" onclick="openConfigModal()">Configurar API</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- VIEW: QUADRO KANBAN / FILAS / DIÁRIAS -->
+    <section id="view-board" class="view-section active">
+      <div class="board-toolbar">
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <button class="btn" onclick="openTaskModal()">+ Nova Tarefa</button>
+          <button class="btn btn-secondary" onclick="openListModal()">+ Nova Fila / Lista</button>
+        </div>
+        <div style="font-size:0.82rem; color:var(--text-muted);">
+          Tarefas marcadas como <strong>Diária</strong> reiniciam automaticamente todo dia.
+        </div>
+      </div>
+
+      <div id="boardContainer" class="board-container">
+        <!-- Colunas renderizadas via JS -->
+      </div>
+    </section>
+
+    <!-- VIEW: ANOTAÇÕES -->
+    <section id="view-notes" class="view-section">
+      <div class="notes-layout">
+        <div class="notes-sidebar">
+          <div style="padding:12px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
+            <strong>Minhas Notas</strong>
+            <button class="btn" style="padding:5px 10px; font-size:0.8rem;" onclick="createNewNote()">+ Nova</button>
+          </div>
+          <div id="notesList" class="notes-list"></div>
+        </div>
+
+        <div class="note-editor">
+          <input type="hidden" id="noteId" />
+          <input type="text" id="noteTitle" placeholder="Título da anotação..." />
+          <textarea id="noteContent" placeholder="Escreva suas ideias, rascunhos, links ou lembretes aqui..."></textarea>
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <button class="btn btn-danger" id="deleteNoteBtn" onclick="deleteCurrentNote()" style="display:none;">Excluir Nota</button>
+            <button class="btn" onclick="saveCurrentNote()">Salvar Anotação</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL: TAREFA -->
+  <div id="taskModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <span id="taskModalTitle">Nova Tarefa</span>
+        <button style="background:none;border:none;color:#fff;font-size:1.2rem;cursor:pointer;" onclick="closeModal('taskModal')">&times;</button>
+      </div>
+
+      <input type="hidden" id="taskId" />
+
+      <div class="form-group">
+        <label>Título da Tarefa *</label>
+        <input type="text" id="taskTitle" placeholder="Ex: Verificar pedidos pendentes" />
+      </div>
+
+      <div class="form-group">
+        <label>Fila / Lista *</label>
+        <select id="taskListId"></select>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <div class="form-group">
+          <label>Prioridade</label>
+          <select id="taskPriority">
+            <option value="Baixa">Baixa</option>
+            <option value="Média" selected>Média</option>
+            <option value="Alta">Alta</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>Prazo (Opcional)</label>
+          <input type="date" id="taskDueDate" />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="checkbox-row">
+          <input type="checkbox" id="taskIsDaily" />
+          <span>Tarefa Diária (renova automaticamente todo dia)</span>
+        </label>
+      </div>
+
+      <div class="form-group">
+        <label>Descrição / Observações</label>
+        <textarea id="taskDesc" rows="3" placeholder="Detalhes da tarefa..."></textarea>
+      </div>
+
+      <div class="form-group">
+        <label>Checklist Interno</label>
+        <div style="display:flex; gap:6px;">
+          <input type="text" id="newSubtaskInput" placeholder="Adicionar item..." style="flex:1;" onkeypress="if(event.key==='Enter') addSubtask()" />
+          <button type="button" class="btn btn-secondary" onclick="addSubtask()">Add</button>
+        </div>
+        <div id="subtaskList" class="subtask-list"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-danger" id="deleteTaskBtn" onclick="deleteTask()" style="margin-right:auto; display:none;">Excluir</button>
+        <button type="button" class="btn btn-secondary" onclick="closeModal('taskModal')">Cancelar</button>
+        <button type="button" class="btn" onclick="saveTask()">Salvar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: NOVA LISTA / FILA -->
+  <div id="listModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <span>Nova Fila / Lista</span>
+        <button style="background:none;border:none;color:#fff;font-size:1.2rem;cursor:pointer;" onclick="closeModal('listModal')">&times;</button>
+      </div>
+
+      <div class="form-group">
+        <label>Nome da Fila *</label>
+        <input type="text" id="listName" placeholder="Ex: Em Andamento, Aguardando, Ideias..." />
+      </div>
+
+      <div class="form-group">
+        <label class="checkbox-row">
+          <input type="checkbox" id="listIsDailyDefault" />
+          <span>Fila padrão de Tarefas Diárias</span>
+        </label>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('listModal')">Cancelar</button>
+        <button type="button" class="btn" onclick="saveList()">Criar Fila</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIGURAÇÃO APPS SCRIPT -->
+  <div id="configModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <span>Configurar Google Apps Script</span>
+        <button style="background:none;border:none;color:#fff;font-size:1.2rem;cursor:pointer;" onclick="closeModal('configModal')">&times;</button>
+      </div>
+
+      <div class="form-group">
+        <label>URL do Web App (termina em /exec)</label>
+        <input type="url" id="apiUrlInput" placeholder="https://script.google.com/macros/s/.../exec" />
+      </div>
+
+      <p style="font-size:0.8rem; color:var(--text-muted); line-height:1.4;">
+        Cole aqui a URL gerada ao implantar o Google Apps Script como Aplicativo da Web (Acesso: Qualquer pessoa). A URL fica salva no navegador.
+      </p>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('configModal')">Fechar</button>
+        <button type="button" class="btn" onclick="saveApiUrl()">Salvar e Conectar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Cole sua URL fixa abaixo se desejar não precisar configurar no navegador
+    const DEFAULT_API_URL = "https://script.google.com/macros/library/d/1XJk0rvpLzHGMDc_YiU0lfRjqNNWcC0fZ9t2qUi9PtmAqy5u0_XWZONq0/1";
+
+    let state = {
+      lists: [],
+      tasks: [],
+      notes: [],
+      currentSubtasks: []
+    };
+
+    function getApiUrl() {
+      return localStorage.getItem("taskflow_api_url") || DEFAULT_API_URL;
+    }
+
+    function setStatus(text, type = "") {
+      const el = document.getElementById("syncStatus");
+      el.textContent = text;
+      el.className = "status-badge " + type;
+    }
+
+    function switchView(view) {
+      document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".view-section").forEach(s => s.classList.remove("active"));
+      event.target.classList.add("active");
+      document.getElementById("view-" + view).classList.add("active");
+    }
+
+    function openConfigModal() {
+      document.getElementById("apiUrlInput").value = getApiUrl();
+      document.getElementById("configModal").classList.add("open");
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove("open");
+    }
+
+    function saveApiUrl() {
+      const url = document.getElementById("apiUrlInput").value.trim();
+      if (!url) return alert("Informe uma URL válida.");
+      localStorage.setItem("taskflow_api_url", url);
+      closeModal("configModal");
+      loadAllData();
+    }
+
+    // API Communication
+    async function apiGet() {
+      const url = getApiUrl();
+      if (!url) {
+        setStatus("Configure a URL da API", "err");
+        openConfigModal();
+        return null;
+      }
+      setStatus("Sincronizando...", "syncing");
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        setStatus("Sincronizado", "ok");
+        return data;
+      } catch (err) {
+        console.error(err);
+        setStatus("Erro de conexão", "err");
+        return null;
+      }
+    }
+
+    async function apiPost(payload) {
+      const url = getApiUrl();
+      if (!url) {
+        openConfigModal();
+        return null;
+      }
+      setStatus("Salvando...", "syncing");
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        setStatus("Salvo", "ok");
+        return data;
+      } catch (err) {
+        console.error(err);
+        setStatus("Erro ao salvar", "err");
+        return null;
+      }
+    }
+
+    async function loadAllData() {
+      const data = await apiGet();
+      if (!data) return;
+
+      state.lists = (data.lists || []).sort((a, b) => Number(a.ordem) - Number(b.ordem));
+      state.tasks = (data.tasks || []).sort((a, b) => Number(a.ordem) - Number(b.ordem));
+      state.notes = data.notes || [];
+
+      renderBoard();
+      renderNotesList();
+    }
+
+    // Render Board
+    function renderBoard() {
+      const container = document.getElementById("boardContainer");
+      container.innerHTML = "";
+
+      if (state.lists.length === 0) {
+        container.innerHTML = `<div style="color:var(--text-muted); padding:20px;">Nenhuma fila encontrada. Clique em "+ Nova Fila / Lista" para começar.</div>`;
+        return;
+      }
+
+      state.lists.forEach(list => {
+        const isDailyList = String(list.tipo).toUpperCase() === "DIARIA";
+        const listTasks = state.tasks.filter(t => String(t.lista_id) === String(list.id));
+
+        const col = document.createElement("div");
+        col.className = "column" + (isDailyList ? " daily-col" : "");
+        col.innerHTML = `
+          <div class="column-header">
+            <div class="column-title-group">
+              <span>${escapeHtml(list.nome)}</span>
+              <span class="card-count">${listTasks.length}</span>
+            </div>
+            <div class="column-actions">
+              <button title="Excluir Fila" onclick="deleteList('${list.id}')">&times;</button>
+            </div>
+          </div>
+          <div class="cards-list" data-list-id="${list.id}"
+               ondragover="handleDragOver(event)"
+               ondragleave="handleDragLeave(event)"
+               ondrop="handleDrop(event, '${list.id}')">
+          </div>
+          <button class="add-card-btn" onclick="openTaskModal(null, '${list.id}', ${isDailyList})">+ Adicionar cartão</button>
+        `;
+
+        const cardsContainer = col.querySelector(".cards-list");
+        listTasks.forEach(task => {
+          cardsContainer.appendChild(createCardElement(task));
+        });
+
+        container.appendChild(col);
+      });
+    }
+
+    function createCardElement(task) {
+      const isDone = String(task.concluido).toUpperCase() === "TRUE";
+      const isDaily = String(task.diaria).toUpperCase() === "TRUE";
+
+      let subtasks = [];
+      try {
+        subtasks = task.checklist ? JSON.parse(task.checklist) : [];
+      } catch (e) { subtasks = []; }
+
+      const doneSubs = subtasks.filter(s => s.done).length;
+
+      const card = document.createElement("div");
+      card.className = `card priority-${task.prioridade || 'Média'} ${isDone ? 'done' : ''}`;
+      card.draggable = true;
+      card.dataset.taskId = task.id;
+
+      card.addEventListener("dragstart", (e) => {
+        card.classList.add("dragging");
+        e.dataTransfer.setData("text/plain", task.id);
+      });
+
+      card.addEventListener("dragend", () => {
+        card.classList.remove("dragging");
+      });
+
+      card.innerHTML = `
+        <div class="card-top">
+          <input type="checkbox" class="card-check" ${isDone ? "checked" : ""}
+                 onclick="event.stopPropagation(); toggleTaskDone('${task.id}', this.checked)" />
+          <div class="card-title" onclick="openTaskModal('${task.id}')">${escapeHtml(task.titulo)}</div>
+        </div>
+        ${task.descricao ? `<div class="card-desc" onclick="openTaskModal('${task.id}')">${escapeHtml(task.descricao)}</div>` : ""}
+        <div class="card-meta" onclick="openTaskModal('${task.id}')">
+          ${isDaily ? `<span class="tag daily-tag">Diária</span>` : ""}
+          <span class="tag">${escapeHtml(task.prioridade || "Média")}</span>
+          ${task.prazo ? `<span class="tag">📅 ${escapeHtml(task.prazo)}</span>` : ""}
+          ${subtasks.length > 0 ? `<span class="tag">☑ ${doneSubs}/${subtasks.length}</span>` : ""}
+        </div>
+      `;
+
+      return card;
+    }
+
+    // Drag and Drop
+    function handleDragOver(e) {
+      e.preventDefault();
+      e.currentTarget.classList.add("drag-over");
+    }
+
+    function handleDragLeave(e) {
+      e.currentTarget.classList.remove("drag-over");
+    }
+
+    async function handleDrop(e, targetListId) {
+      e.preventDefault();
+      e.currentTarget.classList.remove("drag-over");
+      const taskId = e.dataTransfer.getData("text/plain");
+      const task = state.tasks.find(t => String(t.id) === String(taskId));
+      if (!task || String(task.lista_id) === String(targetListId)) return;
+
+      task.lista_id = targetListId;
+      renderBoard();
+
+      await apiPost({
+        action: "save_task",
+        task: task
+      });
+    }
+
+    // Toggle Concluído
+    async function toggleTaskDone(taskId, checked) {
+      const task = state.tasks.find(t => String(t.id) === String(taskId));
+      if (!task) return;
+
+      task.concluido = checked ? "TRUE" : "FALSE";
+      task.ultima_conclusao = checked ? new Date().toISOString().split("T")[0] : "";
+      renderBoard();
+
+      await apiPost({
+        action: "toggle_task",
+        id: task.id,
+        concluido: task.concluido,
+        ultima_conclusao: task.ultima_conclusao
+      });
+    }
+
+    // Task Modal
+    function openTaskModal(taskId = null, defaultListId = null, defaultDaily = false) {
+      const select = document.getElementById("taskListId");
+      select.innerHTML = state.lists.map(l => `<option value="${l.id}">${escapeHtml(l.nome)}</option>`).join("");
+
+      if (taskId) {
+        const task = state.tasks.find(t => String(t.id) === String(taskId));
+        if (!task) return;
+        document.getElementById("taskModalTitle").textContent = "Editar Tarefa";
+        document.getElementById("taskId").value = task.id;
+        document.getElementById("taskTitle").value = task.titulo || "";
+        document.getElementById("taskListId").value = task.lista_id;
+        document.getElementById("taskPriority").value = task.prioridade || "Média";
+        document.getElementById("taskDueDate").value = task.prazo || "";
+        document.getElementById("taskIsDaily").checked = String(task.diaria).toUpperCase() === "TRUE";
+        document.getElementById("taskDesc").value = task.descricao || "";
+        document.getElementById("deleteTaskBtn").style.display = "inline-block";
+
+        try {
+          state.currentSubtasks = task.checklist ? JSON.parse(task.checklist) : [];
+        } catch (e) { state.currentSubtasks = []; }
+      } else {
+        document.getElementById("taskModalTitle").textContent = "Nova Tarefa";
+        document.getElementById("taskId").value = "";
+        document.getElementById("taskTitle").value = "";
+        if (defaultListId) document.getElementById("taskListId").value = defaultListId;
+        document.getElementById("taskPriority").value = "Média";
+        document.getElementById("taskDueDate").value = "";
+        document.getElementById("taskIsDaily").checked = defaultDaily;
+        document.getElementById("taskDesc").value = "";
+        document.getElementById("deleteTaskBtn").style.display = "none";
+        state.currentSubtasks = [];
+      }
+
+      renderSubtasks();
+      document.getElementById("taskModal").classList.add("open");
+    }
+
+    function renderSubtasks() {
+      const container = document.getElementById("subtaskList");
+      container.innerHTML = "";
+      state.currentSubtasks.forEach((sub, idx) => {
+        const div = document.createElement("div");
+        div.className = "subtask-item" + (sub.done ? " checked" : "");
+        div.innerHTML = `
+          <input type="checkbox" ${sub.done ? "checked" : ""} onchange="toggleSubtask(${idx}, this.checked)" />
+          <span>${escapeHtml(sub.text)}</span>
+          <button type="button" style="background:none;border:none;color:var(--danger);cursor:pointer;" onclick="removeSubtask(${idx})">&times;</button>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    function addSubtask() {
+      const input = document.getElementById("newSubtaskInput");
+      const text = input.value.trim();
+      if (!text) return;
+      state.currentSubtasks.push({ text, done: false });
+      input.value = "";
+      renderSubtasks();
+    }
+
+    function toggleSubtask(idx, done) {
+      state.currentSubtasks[idx].done = done;
+      renderSubtasks();
+    }
+
+    function removeSubtask(idx) {
+      state.currentSubtasks.splice(idx, 1);
+      renderSubtasks();
+    }
+
+    async function saveTask() {
+      const titulo = document.getElementById("taskTitle").value.trim();
+      if (!titulo) return alert("Digite o título da tarefa.");
+
+      const id = document.getElementById("taskId").value || "T_" + Date.now();
+      const existing = state.tasks.find(t => String(t.id) === String(id));
+
+      const taskObj = {
+        id: id,
+        lista_id: document.getElementById("taskListId").value,
+        titulo: titulo,
+        descricao: document.getElementById("taskDesc").value.trim(),
+        prioridade: document.getElementById("taskPriority").value,
+        prazo: document.getElementById("taskDueDate").value,
+        diaria: document.getElementById("taskIsDaily").checked ? "TRUE" : "FALSE",
+        concluido: existing ? existing.concluido : "FALSE",
+        ultima_conclusao: existing ? existing.ultima_conclusao : "",
+        checklist: JSON.stringify(state.currentSubtasks),
+        ordem: existing ? existing.ordem : state.tasks.length + 1
+      };
+
+      if (existing) {
+        Object.assign(existing, taskObj);
+      } else {
+        state.tasks.push(taskObj);
+      }
+
+      closeModal("taskModal");
+      renderBoard();
+
+      await apiPost({
+        action: "save_task",
+        task: taskObj
+      });
+    }
+
+    async function deleteTask() {
+      const id = document.getElementById("taskId").value;
+      if (!id || !confirm("Excluir esta tarefa?")) return;
+
+      state.tasks = state.tasks.filter(t => String(t.id) !== String(id));
+      closeModal("taskModal");
+      renderBoard();
+
+      await apiPost({
+        action: "delete_task",
+        id: id
+      });
+    }
+
+    // List Modal
+    function openListModal() {
+      document.getElementById("listName").value = "";
+      document.getElementById("listIsDailyDefault").checked = false;
+      document.getElementById("listModal").classList.add("open");
+    }
+
+    async function saveList() {
+      const nome = document.getElementById("listName").value.trim();
+      if (!nome) return alert("Informe o nome da fila.");
+
+      const newList = {
+        id: "L_" + Date.now(),
+        nome: nome,
+        tipo: document.getElementById("listIsDailyDefault").checked ? "DIARIA" : "NORMAL",
+        ordem: state.lists.length + 1
+      };
+
+      state.lists.push(newList);
+      closeModal("listModal");
+      renderBoard();
+
+      await apiPost({
+        action: "save_list",
+        list: newList
+      });
+    }
+
+    async function deleteList(listId) {
+      if (!confirm("Excluir esta fila e todas as tarefas dentro dela?")) return;
+
+      state.lists = state.lists.filter(l => String(l.id) !== String(listId));
+      state.tasks = state.tasks.filter(t => String(t.lista_id) !== String(listId));
+      renderBoard();
+
+      await apiPost({
+        action: "delete_list",
+        id: listId
+      });
+    }
+
+    // Notes Logic
+    function renderNotesList() {
+      const container = document.getElementById("notesList");
+      container.innerHTML = "";
+      state.notes.forEach(note => {
+        const div = document.createElement("div");
+        div.className = "note-item";
+        div.onclick = () => selectNote(note.id);
+        div.innerHTML = `
+          <div class="note-item-title">${escapeHtml(note.titulo || "Sem título")}</div>
+          <div class="note-item-date">${escapeHtml(note.atualizado_em || "")}</div>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    function createNewNote() {
+      document.getElementById("noteId").value = "";
+      document.getElementById("noteTitle").value = "";
+      document.getElementById("noteContent").value = "";
+      document.getElementById("deleteNoteBtn").style.display = "none";
+    }
+
+    function selectNote(id) {
+      const note = state.notes.find(n => String(n.id) === String(id));
+      if (!note) return;
+      document.getElementById("noteId").value = note.id;
+      document.getElementById("noteTitle").value = note.titulo;
+      document.getElementById("noteContent").value = note.conteudo;
+      document.getElementById("deleteNoteBtn").style.display = "inline-block";
+    }
+
+    async function saveCurrentNote() {
+      const titulo = document.getElementById("noteTitle").value.trim() || "Anotação sem título";
+      const conteudo = document.getElementById("noteContent").value;
+      const id = document.getElementById("noteId").value || "N_" + Date.now();
+      const now = new Date().toLocaleString("pt-BR");
+
+      const noteObj = {
+        id: id,
+        titulo: titulo,
+        conteudo: conteudo,
+        atualizado_em: now
+      };
+
+      const existing = state.notes.find(n => String(n.id) === String(id));
+      if (existing) {
+        Object.assign(existing, noteObj);
+      } else {
+        state.notes.unshift(noteObj);
+      }
+
+      document.getElementById("noteId").value = id;
+      document.getElementById("deleteNoteBtn").style.display = "inline-block";
+      renderNotesList();
+
+      await apiPost({
+        action: "save_note",
+        note: noteObj
+      });
+    }
+
+    async function deleteCurrentNote() {
+      const id = document.getElementById("noteId").value;
+      if (!id || !confirm("Excluir esta anotação?")) return;
+
+      state.notes = state.notes.filter(n => String(n.id) !== String(id));
+      createNewNote();
+      renderNotesList();
+
+      await apiPost({
+        action: "delete_note",
+        id: id
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // Init
+    window.addEventListener("DOMContentLoaded", () => {
+      if (getApiUrl()) {
+        loadAllData();
+      } else {
+        setStatus("Configure a API", "err");
+      }
+    });
+  </script>
+</body>
+</html>
