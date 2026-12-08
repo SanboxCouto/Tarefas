@@ -1075,14 +1075,18 @@
 
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" onclick="closeModal('configModal')">Fechar</button>
+        <button type="button" class="btn btn-secondary" onclick="pushLocalBackupToSheet()" title="Envia os dados salvos no navegador para a planilha">Restaurar Backup Local &rarr; Planilha</button>
         <button type="button" class="btn" onclick="saveApiUrl()">Salvar e Conectar</button>
       </div>
     </div>
   </div>
 
   <script>
-    // Cole sua URL fixa abaixo se desejar não precisar configurar no navegador
-    const DEFAULT_API_URL = "https://script.google.com/macros/library/d/1XJk0rvpLzHGMDc_YiU0lfRjqNNWcC0fZ9t2qUi9PtmAqy5u0_XWZONq0/1";
+    // Deixe vazio para usar a URL salva no navegador (Configurar API -> URL terminada em /exec)
+    // Ou cole aqui APENAS uma URL de Aplicativo da Web terminada em /exec (NUNCA /macros/library/)
+    const DEFAULT_API_URL = "";
+    const STORAGE_URL_KEY = "taskflow_api_url";
+    const STORAGE_BACKUP_KEY = "taskflow_backup_state_v4";
 
     let state = {
       lists: [],
@@ -1104,12 +1108,47 @@
       return `${y}-${m}-${d}`;
     }
 
+    function saveLocalBackup() {
+      try {
+        const snapshot = {
+          updatedAt: Date.now(),
+          lists: state.lists,
+          tasks: state.tasks,
+          notes: state.notes,
+          savedTags: state.savedTags
+        };
+        localStorage.setItem(STORAGE_BACKUP_KEY, JSON.stringify(snapshot));
+      } catch (e) {
+        console.warn("Falha ao gravar backup local:", e);
+      }
+    }
+
+    function loadLocalBackup() {
+      try {
+        const raw = localStorage.getItem(STORAGE_BACKUP_KEY);
+        if (!raw) return null;
+        return JSON.parse(raw);
+      } catch (e) {
+        return null;
+      }
+    }
+
     function saveOperationState() {
       localStorage.setItem("taskflow_in_operation", JSON.stringify(state.inOperationIds));
     }
 
+    function isValidExecUrl(url) {
+      if (!url) return false;
+      const clean = String(url).trim();
+      if (clean.includes("/macros/library/")) return false;
+      return clean.startsWith("https://script.google.com/macros/s/") && clean.includes("/exec");
+    }
+
     function getApiUrl() {
-      return localStorage.getItem("taskflow_api_url") || DEFAULT_API_URL;
+      const saved = (localStorage.getItem(STORAGE_URL_KEY) || "").trim();
+      if (isValidExecUrl(saved)) return saved;
+      if (isValidExecUrl(DEFAULT_API_URL)) return DEFAULT_API_URL.trim();
+      return saved || DEFAULT_API_URL;
     }
 
     function setStatus(text, type = "") {
@@ -1136,8 +1175,14 @@
 
     function saveApiUrl() {
       const url = document.getElementById("apiUrlInput").value.trim();
-      if (!url) return alert("Informe uma URL válida.");
-      localStorage.setItem("taskflow_api_url", url);
+      if (!url) return alert("Informe a URL do Web App.");
+      if (url.includes("/macros/library/")) {
+        return alert("Você colou uma URL de Biblioteca (/macros/library/).\n\nNo Google Apps Script, clique em Implantar > Gerenciar implantações e copie a URL do Aplicativo da Web que termina em /exec.");
+      }
+      if (!url.endsWith("/exec")) {
+        return alert("A URL precisa terminar com /exec (URL do Aplicativo da Web).");
+      }
+      localStorage.setItem(STORAGE_URL_KEY, url);
       closeModal("configModal");
       loadAllData();
     }
@@ -1145,29 +1190,39 @@
     // API Communication
     async function apiGet() {
       const url = getApiUrl();
-      if (!url) {
-        setStatus("Configure a URL da API", "err");
+      if (!isValidExecUrl(url)) {
+        setStatus("URL /exec inválida", "err");
         openConfigModal();
         return null;
       }
       setStatus("Sincronizando...", "syncing");
       try {
-        // Evita cache de navegador no GET
         const sep = url.includes("?") ? "&" : "?";
-        const res = await fetch(url + sep + "_t=" + Date.now());
-        const data = await res.json();
-        setStatus("Sincronizado", "ok");
-        return data;
+        const res = await fetch(url + sep + "_t=" + Date.now(), {
+          method: "GET",
+          redirect: "follow"
+        });
+        const text = await res.text();
+        const data = JSON.parse(text);
+        if (data && data.status === "ok") {
+          setStatus("Sincronizado", "ok");
+          return data;
+        }
+        throw new Error(data.message || "Resposta inválida da API");
       } catch (err) {
-        console.error(err);
-        setStatus("Erro de conexão", "err");
+        console.error("Erro no apiGet:", err);
+        setStatus("Erro de conexão (modo local)", "err");
         return null;
       }
     }
 
     async function apiPost(payload) {
+      // Sempre guarda backup local antes de tentar enviar
+      saveLocalBackup();
+
       const url = getApiUrl();
-      if (!url) {
+      if (!isValidExecUrl(url)) {
+        setStatus("Configure URL /exec!", "err");
         openConfigModal();
         return null;
       }
@@ -1175,27 +1230,73 @@
       try {
         const res = await fetch(url, {
           method: "POST",
+          redirect: "follow",
+          headers: {
+            "Content-Type": "text/plain;charset=utf-8"
+          },
           body: JSON.stringify(payload)
         });
-        const data = await res.json();
-        setStatus("Salvo", "ok");
-        return data;
+        const text = await res.text();
+        const data = JSON.parse(text);
+        if (data && data.status === "ok") {
+          setStatus("Salvo na planilha", "ok");
+          return data;
+        }
+        throw new Error(data.message || "Falha ao gravar no Apps Script");
       } catch (err) {
-        console.error(err);
-        setStatus("Erro ao salvar", "err");
+        console.error("Erro no apiPost:", err);
+        setStatus("Erro ao salvar na planilha!", "err");
         return null;
       }
     }
 
+    async function pushLocalBackupToSheet() {
+      const backup = loadLocalBackup();
+      if (!backup || (!backup.tasks?.length && !backup.lists?.length)) {
+        return alert("Nenhum backup local encontrado neste navegador.");
+      }
+      if (!confirm(`Enviar ${backup.lists.length} listas, ${backup.tasks.length} tarefas e ${backup.notes.length} notas do backup local para a planilha?`)) {
+        return;
+      }
+      const res = await apiPost({
+        action: "sync_full_backup",
+        lists: backup.lists || [],
+        tasks: backup.tasks || [],
+        notes: backup.notes || [],
+        tags: backup.savedTags || []
+      });
+      if (res && res.status === "ok") {
+        alert("Backup sincronizado com sucesso para o Google Sheets!");
+        closeModal("configModal");
+        await loadAllData();
+      } else {
+        alert("Não foi possível enviar o backup. Verifique se a URL /exec está correta e implantada como 'Qualquer pessoa'.");
+      }
+    }
+
     async function loadAllData() {
+      const backup = loadLocalBackup();
       const data = await apiGet();
-      if (!data) return;
+
+      if (!data) {
+        // Se falhou a conexão com a planilha, carrega o backup local para não apagar nada da tela!
+        if (backup) {
+          state.lists = (backup.lists || []).sort((a, b) => Number(a.ordem) - Number(b.ordem));
+          state.tasks = (backup.tasks || []).sort((a, b) => Number(a.ordem) - Number(b.ordem));
+          state.notes = backup.notes || [];
+          state.savedTags = backup.savedTags || [];
+          renderBoard();
+          renderNotesList();
+        }
+        return;
+      }
 
       state.lists = (data.lists || []).sort((a, b) => Number(a.ordem) - Number(b.ordem));
       state.tasks = (data.tasks || []).sort((a, b) => Number(a.ordem) - Number(b.ordem));
       state.notes = data.notes || [];
       state.savedTags = data.tags || [];
 
+      saveLocalBackup();
       syncExistingCardTagsToLibrary();
       await ensureDoneListExists();
 
@@ -1249,7 +1350,7 @@
     function normalizeText(str) {
       return String(str || "")
         .normalize("NFD")
-        .replace(/[̀-ͯ]/g, "")
+        .replace(/[\u0300-\u036f]/g, "")
         .trim()
         .toLowerCase();
     }
@@ -1464,7 +1565,6 @@
         ? `<button type="button" class="op-remove-btn" title="Remover de Em Operação" onclick="event.stopPropagation(); removeFromOperation('${task.id}')">&times;</button>`
         : `<button type="button" class="op-btn ${isInOp ? 'in-op' : ''}" title="${isInOp ? 'Já está em Em Operação' : 'Copiar para Em Operação'}" onclick="event.stopPropagation(); copyToOperation('${task.id}')">⚡</button>`;
 
-      // Checklist interativo direto no cartão (salva na hora na planilha)
       const inlineChecklistHtml = subtasks.length > 0
         ? `<div class="card-inline-checklist" onclick="event.stopPropagation()">
             ${subtasks.map((sub, idx) => `
@@ -1499,7 +1599,7 @@
       return card;
     }
 
-    // Marcar/desmarcar item do checklist diretamente no cartão (persiste imediatamente na planilha)
+    // Marcar/desmarcar item do checklist diretamente no cartão (envia tarefa completa para garantir gravação)
     async function toggleCardSubtaskDirect(taskId, subIdx, checked) {
       const task = state.tasks.find(t => String(t.id) === String(taskId));
       if (!task) return;
@@ -1510,7 +1610,6 @@
       subs[subIdx].done = checked;
       task.checklist = JSON.stringify(subs);
 
-      // Se o modal desta mesma tarefa estiver aberto, sincroniza também
       if (String(document.getElementById("taskId").value) === String(taskId)) {
         state.currentSubtasks = JSON.parse(task.checklist);
         renderSubtasks();
@@ -1519,13 +1618,11 @@
       renderBoard();
 
       await apiPost({
-        action: "save_checklist",
-        id: task.id,
-        checklist: task.checklist
+        action: "save_task",
+        task: task
       });
     }
 
-    // Helper para descobrir posição do cartão ao arrastar (estilo Trello)
     function getDragAfterElement(container, y) {
       const draggableElements = [...container.querySelectorAll(".card:not(.dragging)")];
       return draggableElements.reduce((closest, child) => {
@@ -1584,7 +1681,6 @@
       });
     }
 
-    // Drag & Drop na coluna fixa "Em Operação"
     function handleOpDragOver(e) {
       if (state.dragType === "CARD" || state.dragType === "OP_CARD") {
         e.preventDefault();
@@ -1647,7 +1743,6 @@
       await toggleTaskDone(taskId, true);
     }
 
-    // Toggle Concluído (com data local e preservação do checklist até o próximo dia)
     async function toggleTaskDone(taskId, checked) {
       const task = state.tasks.find(t => String(t.id) === String(taskId));
       if (!task) return;
@@ -1717,7 +1812,6 @@
       document.getElementById("taskModal").classList.add("open");
     }
 
-    // Tags Management & Saved Tags Library in Modal
     function setTagColor(hex) {
       document.getElementById("newTagColorInput").value = hex;
     }
@@ -1847,7 +1941,7 @@
       });
     }
 
-    // Subtasks Management in Modal (com auto-save imediato se a tarefa já existir)
+    // Subtasks Management in Modal (envia tarefa completa via save_task se já existir)
     function renderSubtasks() {
       const container = document.getElementById("subtaskList");
       container.innerHTML = "";
@@ -1874,9 +1968,8 @@
       renderBoard();
 
       await apiPost({
-        action: "save_checklist",
-        id: task.id,
-        checklist: task.checklist
+        action: "save_task",
+        task: task
       });
     }
 
@@ -2090,10 +2183,20 @@
 
     // Init
     window.addEventListener("DOMContentLoaded", () => {
-      if (getApiUrl()) {
+      if (isValidExecUrl(getApiUrl())) {
         loadAllData();
       } else {
-        setStatus("Configure a API", "err");
+        const backup = loadLocalBackup();
+        if (backup) {
+          state.lists = backup.lists || [];
+          state.tasks = backup.tasks || [];
+          state.notes = backup.notes || [];
+          state.savedTags = backup.savedTags || [];
+          renderBoard();
+          renderNotesList();
+        }
+        setStatus("Configure URL /exec", "err");
+        openConfigModal();
       }
     });
   </script>
