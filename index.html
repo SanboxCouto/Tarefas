@@ -432,6 +432,38 @@
       overflow: hidden;
     }
 
+    /* Checklist inline no cartão */
+    .card-inline-checklist {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      background: rgba(15, 23, 42, 0.45);
+      padding: 6px 8px;
+      border-radius: 6px;
+    }
+
+    .card-inline-sub {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      color: var(--text-main);
+      cursor: pointer;
+    }
+
+    .card-inline-sub input[type="checkbox"] {
+      accent-color: var(--success);
+      cursor: pointer;
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+
+    .card-inline-sub.checked span {
+      text-decoration: line-through;
+      color: var(--text-muted);
+    }
+
     .card-meta {
       display: flex;
       flex-wrap: wrap;
@@ -981,7 +1013,7 @@
       </div>
 
       <div class="form-group">
-        <label>Checklist Interno</label>
+        <label>Checklist Interno (salva automaticamente ao marcar)</label>
         <div style="display:flex; gap:6px;">
           <input type="text" id="newSubtaskInput" placeholder="Adicionar item..." style="flex:1;" onkeypress="if(event.key==='Enter'){event.preventDefault(); addSubtask();}" />
           <button type="button" class="btn btn-secondary" onclick="addSubtask()">Add</button>
@@ -1056,13 +1088,21 @@
       lists: [],
       tasks: [],
       notes: [],
-      savedTags: [], // Biblioteca global de etiquetas salvas na planilha
+      savedTags: [],
       inOperationIds: JSON.parse(localStorage.getItem("taskflow_in_operation") || "[]"),
       currentSubtasks: [],
       currentTags: [],
-      dragType: null,      // 'CARD' | 'OP_CARD' | 'LIST'
+      dragType: null,
       draggedId: null
     };
+
+    function getLocalTodayStr() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, "0");
+      const d = String(now.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
 
     function saveOperationState() {
       localStorage.setItem("taskflow_in_operation", JSON.stringify(state.inOperationIds));
@@ -1112,7 +1152,9 @@
       }
       setStatus("Sincronizando...", "syncing");
       try {
-        const res = await fetch(url);
+        // Evita cache de navegador no GET
+        const sep = url.includes("?") ? "&" : "?";
+        const res = await fetch(url + sep + "_t=" + Date.now());
         const data = await res.json();
         setStatus("Sincronizado", "ok");
         return data;
@@ -1154,13 +1196,9 @@
       state.notes = data.notes || [];
       state.savedTags = data.tags || [];
 
-      // Sincroniza etiquetas existentes nos cartões caso ainda não estejam na biblioteca
       syncExistingCardTagsToLibrary();
-
-      // Garantir existência da lista "Concluídos"
       await ensureDoneListExists();
 
-      // Limpar IDs de "Em Operação" que não existem mais
       const validIds = new Set(state.tasks.map(t => String(t.id)));
       state.inOperationIds = state.inOperationIds.filter(id => validIds.has(String(id)));
       saveOperationState();
@@ -1221,8 +1259,18 @@
       return found ? found.id : null;
     }
 
-    // Parse tags safely
     function parseTags(raw) {
+      if (!raw) return [];
+      if (Array.isArray(raw)) return raw;
+      try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function parseChecklist(raw) {
       if (!raw) return [];
       if (Array.isArray(raw)) return raw;
       try {
@@ -1256,7 +1304,6 @@
         col.className = "column" + (isDailyList ? " daily-col" : "") + (isDoneList ? " done-col" : "");
         col.dataset.listId = list.id;
 
-        // Drag & Drop de Colunas/Listas
         col.addEventListener("dragover", (e) => {
           if (state.dragType === "LIST" && state.draggedId !== list.id) {
             e.preventDefault();
@@ -1291,7 +1338,6 @@
           <button class="add-card-btn" onclick="openTaskModal(null, '${list.id}', ${isDailyList})">+ Adicionar cartão</button>
         `;
 
-        // Eventos de arrastar a coluna pelo cabeçalho
         const headerEl = col.querySelector(".column-header");
         headerEl.addEventListener("dragstart", (e) => {
           state.dragType = "LIST";
@@ -1308,7 +1354,6 @@
           state.draggedId = null;
         });
 
-        // Eventos de soltar cartões dentro da lista (com reordenação estilo Trello)
         const cardsContainer = col.querySelector(".cards-list");
         cardsContainer.addEventListener("dragover", (e) => {
           if (state.dragType !== "CARD") return;
@@ -1376,11 +1421,7 @@
       const isDaily = String(task.diaria).toUpperCase() === "TRUE";
       const isInOp = state.inOperationIds.includes(String(task.id));
       const tags = parseTags(task.tags);
-
-      let subtasks = [];
-      try {
-        subtasks = task.checklist ? JSON.parse(task.checklist) : [];
-      } catch (e) { subtasks = []; }
+      const subtasks = parseChecklist(task.checklist);
 
       const doneSubs = subtasks.filter(s => s.done).length;
       const originList = state.lists.find(l => String(l.id) === String(task.lista_id));
@@ -1423,6 +1464,19 @@
         ? `<button type="button" class="op-remove-btn" title="Remover de Em Operação" onclick="event.stopPropagation(); removeFromOperation('${task.id}')">&times;</button>`
         : `<button type="button" class="op-btn ${isInOp ? 'in-op' : ''}" title="${isInOp ? 'Já está em Em Operação' : 'Copiar para Em Operação'}" onclick="event.stopPropagation(); copyToOperation('${task.id}')">⚡</button>`;
 
+      // Checklist interativo direto no cartão (salva na hora na planilha)
+      const inlineChecklistHtml = subtasks.length > 0
+        ? `<div class="card-inline-checklist" onclick="event.stopPropagation()">
+            ${subtasks.map((sub, idx) => `
+              <label class="card-inline-sub ${sub.done ? 'checked' : ''}">
+                <input type="checkbox" ${sub.done ? "checked" : ""}
+                       onchange="toggleCardSubtaskDirect('${task.id}', ${idx}, this.checked)" />
+                <span>${escapeHtml(sub.text)}</span>
+              </label>
+            `).join("")}
+           </div>`
+        : "";
+
       card.innerHTML = `
         ${tagsHtml}
         <div class="card-top">
@@ -1432,6 +1486,7 @@
           ${actionBtnHtml}
         </div>
         ${task.descricao ? `<div class="card-desc" onclick="openTaskModal('${task.id}')">${escapeHtml(task.descricao)}</div>` : ""}
+        ${inlineChecklistHtml}
         <div class="card-meta" onclick="openTaskModal('${task.id}')">
           ${isOpCopy && originList ? `<span class="tag origin-tag">📂 ${escapeHtml(originList.nome)}</span>` : ""}
           ${isDaily ? `<span class="tag daily-tag">Diária</span>` : ""}
@@ -1442,6 +1497,32 @@
       `;
 
       return card;
+    }
+
+    // Marcar/desmarcar item do checklist diretamente no cartão (persiste imediatamente na planilha)
+    async function toggleCardSubtaskDirect(taskId, subIdx, checked) {
+      const task = state.tasks.find(t => String(t.id) === String(taskId));
+      if (!task) return;
+
+      const subs = parseChecklist(task.checklist);
+      if (!subs[subIdx]) return;
+
+      subs[subIdx].done = checked;
+      task.checklist = JSON.stringify(subs);
+
+      // Se o modal desta mesma tarefa estiver aberto, sincroniza também
+      if (String(document.getElementById("taskId").value) === String(taskId)) {
+        state.currentSubtasks = JSON.parse(task.checklist);
+        renderSubtasks();
+      }
+
+      renderBoard();
+
+      await apiPost({
+        action: "save_checklist",
+        id: task.id,
+        checklist: task.checklist
+      });
     }
 
     // Helper para descobrir posição do cartão ao arrastar (estilo Trello)
@@ -1458,7 +1539,6 @@
       }, { offset: Number.NEGATIVE_INFINITY }).element;
     }
 
-    // Finaliza drop de cartão (mudança de lista e/ou reordenação dentro da lista)
     async function finalizeCardDrop(taskId, targetListId, cardsContainer) {
       const task = state.tasks.find(t => String(t.id) === String(taskId));
       if (!task) return;
@@ -1484,7 +1564,6 @@
       });
     }
 
-    // Reordenar listas ao arrastar
     async function reorderLists(draggedListId, targetListId) {
       const fromIndex = state.lists.findIndex(l => String(l.id) === String(draggedListId));
       const toIndex = state.lists.findIndex(l => String(l.id) === String(targetListId));
@@ -1545,7 +1624,6 @@
       }
     }
 
-    // Ações de "Em Operação"
     function copyToOperation(taskId) {
       const idStr = String(taskId);
       if (!state.inOperationIds.includes(idStr)) {
@@ -1562,7 +1640,6 @@
       renderBoard();
     }
 
-    // Concluir cartão diretamente pela lista "Em Operação"
     async function completeOperationCard(taskId) {
       const idStr = String(taskId);
       state.inOperationIds = state.inOperationIds.filter(id => id !== idStr);
@@ -1570,14 +1647,14 @@
       await toggleTaskDone(taskId, true);
     }
 
-    // Toggle Concluído (com regra de Diária vs Lista Concluídos)
+    // Toggle Concluído (com data local e preservação do checklist até o próximo dia)
     async function toggleTaskDone(taskId, checked) {
       const task = state.tasks.find(t => String(t.id) === String(taskId));
       if (!task) return;
 
       const isDaily = String(task.diaria).toUpperCase() === "TRUE";
       task.concluido = checked ? "TRUE" : "FALSE";
-      task.ultima_conclusao = checked ? new Date().toISOString().split("T")[0] : "";
+      task.ultima_conclusao = checked ? getLocalTodayStr() : "";
 
       if (checked) {
         state.inOperationIds = state.inOperationIds.filter(id => String(id) !== String(taskId));
@@ -1617,10 +1694,7 @@
         document.getElementById("taskDesc").value = task.descricao || "";
         document.getElementById("deleteTaskBtn").style.display = "inline-block";
 
-        try {
-          state.currentSubtasks = task.checklist ? JSON.parse(task.checklist) : [];
-        } catch (e) { state.currentSubtasks = []; }
-
+        state.currentSubtasks = parseChecklist(task.checklist);
         state.currentTags = parseTags(task.tags);
       } else {
         document.getElementById("taskModalTitle").textContent = "Nova Tarefa";
@@ -1719,12 +1793,10 @@
       const color = (colorInput.value || "#3b82f6").toLowerCase();
       if (!name) return;
 
-      // Adiciona ao cartão atual se ainda não estiver presente
       if (!isTagActiveOnCard(name, color)) {
         state.currentTags.push({ name, color });
       }
 
-      // Salva na biblioteca global da planilha se ainda não existir
       const existsInLibrary = state.savedTags.some(
         t => normalizeText(t.nome) === normalizeText(name) &&
              String(t.cor || "").toLowerCase() === color
@@ -1775,7 +1847,7 @@
       });
     }
 
-    // Subtasks Management in Modal
+    // Subtasks Management in Modal (com auto-save imediato se a tarefa já existir)
     function renderSubtasks() {
       const container = document.getElementById("subtaskList");
       container.innerHTML = "";
@@ -1791,23 +1863,43 @@
       });
     }
 
-    function addSubtask() {
+    async function persistModalSubtasksIfExisting() {
+      const taskId = document.getElementById("taskId").value;
+      if (!taskId) return;
+
+      const task = state.tasks.find(t => String(t.id) === String(taskId));
+      if (!task) return;
+
+      task.checklist = JSON.stringify(state.currentSubtasks);
+      renderBoard();
+
+      await apiPost({
+        action: "save_checklist",
+        id: task.id,
+        checklist: task.checklist
+      });
+    }
+
+    async function addSubtask() {
       const input = document.getElementById("newSubtaskInput");
       const text = input.value.trim();
       if (!text) return;
       state.currentSubtasks.push({ text, done: false });
       input.value = "";
       renderSubtasks();
+      await persistModalSubtasksIfExisting();
     }
 
-    function toggleSubtask(idx, done) {
+    async function toggleSubtask(idx, done) {
       state.currentSubtasks[idx].done = done;
       renderSubtasks();
+      await persistModalSubtasksIfExisting();
     }
 
-    function removeSubtask(idx) {
+    async function removeSubtask(idx) {
       state.currentSubtasks.splice(idx, 1);
       renderSubtasks();
+      await persistModalSubtasksIfExisting();
     }
 
     async function saveTask() {
@@ -2007,4 +2099,3 @@
   </script>
 </body>
 </html>
-
